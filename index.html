@@ -38,6 +38,7 @@ textarea{width:100%;margin-top:8px;background:var(--bg);resize:vertical}
 <div id="app" hidden>
 <div class="row"><button id="prev" aria-label="Previous week">‹</button><span id="date" style="flex:1;text-align:center"></span><button id="next" aria-label="Next week">›</button></div>
 <div class="days" id="days"></div>
+<p id="streak"></p>
 <div id="count"></div><div class="bar"><i id="fill"></i></div>
 <ul id="list"></ul>
 <div class="row"><input id="new" placeholder="New task, e.g. 10 min Range" aria-label="New task"><button id="add">Add task</button></div>
@@ -78,7 +79,14 @@ const {data,error}=await db.auth[method]({email:$('email').value.trim(),password
 if(error)$('msg').textContent=error.message;else if(!data.session)$('msg').textContent='Check your email to confirm, then sign in.'}
 const entry=id=>((S.log[iso(cur)]??={})[id]??={});
 function el(tag,props){return Object.assign(document.createElement(tag),props)}
-function progress(){const t=S.tasks[wd()],l=S.log[iso(cur)]||{},n=t.filter(x=>l[x.id]?.done).length;
+function streak(){
+const d=new Date();d.setHours(12,0,0,0);let n=0;
+for(let i=0;i<3650;i++){
+const t=S.tasks[(d.getDay()+6)%7],l=S.log[iso(d)]||{};
+if(t.length){if(t.every(x=>l[x.id]?.done))n++;else if(i>0)break}
+d.setDate(d.getDate()-1)}
+return n}
+function progress(){$('streak').textContent='Daily streak: '+streak()+(streak()===1?' day':' days');const t=S.tasks[wd()],l=S.log[iso(cur)]||{},n=t.filter(x=>l[x.id]?.done).length;
 $('count').textContent=t.length?n+' of '+t.length+' done':'No tasks yet. Add your first one below.';
 $('fill').style.width=(t.length?n/t.length*100:0)+'%'}
 function render(){
