@@ -1,0 +1,4 @@
+window.CONFIG = {
+  url: 'YOUR_PROJECT_URL',
+  key: 'YOUR_PUBLISHABLE_KEY'
+};

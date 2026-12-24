@@ -1,0 +1,111 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Valorant daily routine</title>
+<meta name="claude:search" content="A daily training routine checklist for Valorant practice. Add tasks for each weekday, tick them off, and write an optional note on each. Ticks and notes are saved by date in your browser.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<style>
+[hidden]{display:none!important}
+:root{--bg:#ece8e1;--card:#fff;--ink:#0f1923;--mute:#5b6670;--red:#c92f3c;--ok:#0f7a66;--line:#c9c3b8;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1923;--card:#1b2733;--ink:#ece8e1;--mute:#9aa6b1;--red:#ff5563;--ok:#3fd0b4;--line:#34424f;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f1923;--card:#1b2733;--ink:#ece8e1;--mute:#9aa6b1;--red:#ff5563;--ok:#3fd0b4;--line:#34424f;color-scheme:dark}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:600px;margin:auto;padding:20px 16px 48px}
+h1{margin:0;font-size:2rem}
+button,input,textarea{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:2px;padding:8px 12px}
+button{cursor:pointer}:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+.row{display:flex;gap:8px;align-items:center}
+.days{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin:12px 0}
+.days button{padding:8px 0;font-size:.85rem}.days button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.bar{height:8px;background:var(--line);margin:4px 0 16px}.bar i{display:block;height:100%;background:var(--ok)}
+li{list-style:none;background:var(--card);border-left:4px solid var(--red);padding:12px;margin-bottom:8px}
+li.done{border-color:var(--ok)}li.done .name{text-decoration:line-through;color:var(--mute)}
+ul{padding:0}.name{flex:1;overflow-wrap:anywhere}
+input[type=checkbox]{width:24px;height:24px;accent-color:var(--ok);flex:none}
+textarea{width:100%;margin-top:8px;background:var(--bg);resize:vertical}
+.small{font-size:.85rem;color:var(--mute);padding:4px 8px}
+#new{flex:1;min-width:0}p{color:var(--mute)}
+</style>
+<main>
+<h1>Daily routine</h1>
+<div id="auth" hidden><p>Sign in to sync your routine.</p>
+<p><input id="email" type="email" placeholder="Email" aria-label="Email" autocomplete="email"></p>
+<p><input id="pass" type="password" placeholder="Password (6+ characters)" aria-label="Password" autocomplete="current-password"></p>
+<div class="row"><button id="in">Sign in</button><button id="up">Create account</button></div></div>
+<p id="status" role="status"></p>
+<div id="app" hidden>
+<div class="row"><button id="prev" aria-label="Previous week">‹</button><span id="date" style="flex:1;text-align:center"></span><button id="next" aria-label="Next week">›</button></div>
+<div class="days" id="days"></div>
+<div id="count"></div><div class="bar"><i id="fill"></i></div>
+<ul id="list"></ul>
+<div class="row"><input id="new" placeholder="New task, e.g. 10 min Range" aria-label="New task"><button id="add">Add task</button></div>
+<p><button id="copy" class="small">Copy this day’s tasks to every day</button></p>
+<p><button id="out" class="small">Sign out</button></p>
+</div>
+<p id="msg" role="status"></p>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const blank=()=>({tasks:[[],[],[],[],[],[],[]],log:{}});
+let S=blank(),user=null,dirty=false,rev=0,timer,db;
+const key=()=>'val-routine:'+user.id;
+function cache(){try{localStorage.setItem(key(),JSON.stringify({S,dirty}))}catch(e){}}
+let cur=new Date();cur.setHours(12,0,0,0);
+const wd=()=>(cur.getDay()+6)%7;
+const iso=d=>d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate();
+function save(){rev++;dirty=true;cache();$('status').textContent='Saving…';clearTimeout(timer);timer=setTimeout(push,600)}
+async function push(){if(!user)return;const sent=rev;
+const {error}=await db.from('routines').upsert({user_id:user.id,data:S});
+if(error){$('status').textContent='Not synced yet. Changes are kept on this device.';return}
+if(sent===rev){dirty=false;cache();$('status').textContent='Synced'}}
+async function pull(){if(!user)return;if(dirty)return push();const before=rev,id=user.id;
+const {data,error}=await db.from('routines').select('data').maybeSingle();
+if(user?.id!==id||before!==rev)return;
+if(error){$('status').textContent='Couldn’t reach the server.';return}
+if(data)S=data.data;cache();$('app').hidden=false;$('status').textContent='Synced';
+if(document.activeElement?.tagName!=='TEXTAREA')render()}
+function session(s){const u=s?.user||null;if(u&&u.id===user?.id)return;
+user=u;S=blank();dirty=false;$('auth').hidden=!!u;$('app').hidden=true;$('status').textContent=u?'Loading…':'';
+if(!u)return;
+try{const c=JSON.parse(localStorage.getItem(key()));if(c){S=c.S;dirty=c.dirty;$('app').hidden=false;render()}}catch(e){}
+pull().then(()=>{if(user)$('app').hidden=$('status').textContent!=='Synced'&&!localStorage.getItem(key())})}
+async function auth(method){$('msg').textContent='';
+const {data,error}=await db.auth[method]({email:$('email').value.trim(),password:$('pass').value});
+if(error)$('msg').textContent=error.message;else if(!data.session)$('msg').textContent='Check your email to confirm, then sign in.'}
+const entry=id=>((S.log[iso(cur)]??={})[id]??={});
+function el(tag,props){return Object.assign(document.createElement(tag),props)}
+function progress(){const t=S.tasks[wd()],l=S.log[iso(cur)]||{},n=t.filter(x=>l[x.id]?.done).length;
+$('count').textContent=t.length?n+' of '+t.length+' done':'No tasks yet. Add your first one below.';
+$('fill').style.width=(t.length?n/t.length*100:0)+'%'}
+function render(){
+$('date').textContent=cur.toLocaleDateString(undefined,{weekday:'long',month:'short',day:'numeric'});
+$('days').replaceChildren(...'Mon Tue Wed Thu Fri Sat Sun'.split(' ').map((n,i)=>{const b=el('button',{textContent:n,onclick:()=>{cur.setDate(cur.getDate()+i-wd());render()}});b.setAttribute('aria-pressed',i===wd());return b}));
+$('list').replaceChildren(...S.tasks[wd()].map(t=>{
+const e=S.log[iso(cur)]?.[t.id]||{},li=el('li',{className:e.done?'done':''}),row=el('div',{className:'row'});
+const box=el('input',{type:'checkbox',checked:!!e.done,onchange:()=>{entry(t.id).done=box.checked;li.className=box.checked?'done':'';save();progress()}});
+box.setAttribute('aria-label','Done: '+t.name);
+const del=el('button',{className:'small',textContent:'Remove'});
+del.onclick=()=>{if(del.textContent==='Remove'){del.textContent='Confirm remove';return}S.tasks[wd()]=S.tasks[wd()].filter(x=>x!==t);save();render()};
+const note=el('textarea',{rows:2,value:e.note||'',placeholder:'Note (optional)',oninput:()=>{entry(t.id).note=note.value;save()}});
+note.setAttribute('aria-label','Note for '+t.name);
+row.append(box,el('span',{className:'name',textContent:t.name}),del);li.append(row,note);return li}));
+progress()}
+const mk=name=>({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),name});
+function add(){const v=$('new').value.trim();if(!v)return;S.tasks[wd()].push(mk(v));$('new').value='';save();render()}
+$('add').onclick=add;$('new').onkeydown=e=>{if(e.key==='Enter')add()};
+$('prev').onclick=()=>{cur.setDate(cur.getDate()-7);render()};
+$('next').onclick=()=>{cur.setDate(cur.getDate()+7);render()};
+$('copy').onclick=()=>{const src=S.tasks[wd()];if(!src.length){$('msg').textContent='Add a task first.';return}
+S.tasks.forEach((list,i)=>{if(i!==wd())src.forEach(t=>{if(!list.some(x=>x.name===t.name))list.push(mk(t.name))})});save();$('msg').textContent='Copied to every day.'};
+if(!window.supabase||!window.CONFIG||CONFIG.url.includes('YOUR')){$('status').textContent='Setup needed: fill in config.js (see README).'}
+else{db=supabase.createClient(CONFIG.url,CONFIG.key);
+db.auth.onAuthStateChange((e,s)=>setTimeout(()=>session(s),0));
+$('in').onclick=()=>auth('signInWithPassword');$('up').onclick=()=>auth('signUp');
+$('out').onclick=async()=>{if(dirty){await push();if(dirty)return}await db.auth.signOut()};
+addEventListener('focus',pull);addEventListener('online',pull)}
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+</script>
