@@ -1,4 +1,4 @@
 window.CONFIG = {
-  url: 'YOUR_PROJECT_URL',
-  key: 'YOUR_PUBLISHABLE_KEY'
+  url: 'https://ipnmxaqjpoodhrtuorbj.supabase.co',
+  key: 'sb_publishable_g-zbWcCzzfPe0PpDeA25kQ_YGNfMEU'
 };
